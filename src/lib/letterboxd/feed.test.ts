@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDiaryFeed } from "./letterboxd";
+import { parseDiaryFeed } from "./feed";
 
 function feed(...items: string[]): string {
 	return `<?xml version='1.0' encoding='utf-8'?>
@@ -55,6 +55,18 @@ describe("parseDiaryFeed", () => {
 		expect(parseDiaryFeed(feed(spoiler))[0].review).toBe(
 			"Small, funny & sad. It's better the second time. Bring tissues.",
 		);
+	});
+
+	it("says when a review is marked as containing spoilers, and only then", () => {
+		const spoiler = REVIEW.replace(
+			"<p>Small,",
+			"<p><em>This review may contain spoilers.</em></p> <p>Small,",
+		);
+
+		const [marked, unmarked] = parseDiaryFeed(feed(spoiler, WATCH));
+		expect(marked.spoilers).toBe(true);
+		expect(unmarked.spoilers).toBeUndefined();
+		expect(parseDiaryFeed(feed(REVIEW))[0].spoilers).toBeUndefined();
 	});
 
 	it("keeps diary entries only, most recently watched first", () => {

@@ -74,6 +74,7 @@ describe("statusStripView", () => {
 					lastError: "Goodreads answered 503",
 				},
 				"goodreads-progress": { failuresInARow: 0 },
+				friends: { failuresInARow: 0 },
 				consumed: { failuresInARow: 0 },
 				"code-update": {
 					lastSuccessAt: "2026-11-17T16:30:00Z",
@@ -88,6 +89,7 @@ describe("statusStripView", () => {
 			jobs: [
 				{ name: "Goodreads read", lastSuccess: "18 Nov 05:00", stale: true },
 				{ name: "Goodreads progress", lastSuccess: "never", stale: false },
+				{ name: "Letterboxd friends", lastSuccess: "never", stale: false },
 				{ name: "Consumed set", lastSuccess: "never", stale: false },
 				{ name: "Code update", lastSuccess: "18 Nov 03:30", stale: false },
 				{ name: "Snapshot", lastSuccess: "never", stale: false },

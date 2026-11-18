@@ -304,7 +304,7 @@ done
 [[ -e "$ENV_FILE" ]] || (umask 077 && : > "$ENV_FILE")
 chmod 600 "$ENV_FILE"
 ok "$COLLECTOR_HOME is readable only by you."
-say "Eight of these are the same values Vercel has: Vercel > the dashboard"
+say "Nine of these are the same values Vercel has: Vercel > the dashboard"
 say "project > Settings > Environment Variables. Paste each one here."
 ask_env UPSTASH_REDIS_REST_URL "UPSTASH_REDIS_REST_URL:"
 ask_env UPSTASH_REDIS_REST_TOKEN "UPSTASH_REDIS_REST_TOKEN:" secret
@@ -325,6 +325,10 @@ while true; do
   [[ "$GOODREADS_USER_ID" =~ ^[0-9]+$ ]] && break
   warn "That is not a number. The widget only answers to the bare numeric id."
 done
+step "Your Letterboxd profile name, as in letterboxd.com/<name>/. The same"
+step "value as Vercel's LETTERBOXD_USERNAME. The people you follow there are"
+step "the Friends whose ratings and reviews the screen shows."
+ask_env LETTERBOXD_USERNAME "LETTERBOXD_USERNAME:"
 pause
 
 # ── 4 ─────────────────────────────────────────────────────────────────────

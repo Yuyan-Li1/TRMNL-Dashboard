@@ -11,6 +11,7 @@ import { consumedJob } from "./consumed/merge";
 import { seedConsumed } from "./consumed/seed";
 import { publishConsumed } from "./consumed/sets";
 import { type Database, openDatabase } from "./db";
+import { friendsJob, publishFriends } from "./friends/read";
 import {
 	goodreadsJob,
 	goodreadsProgressJob,
@@ -102,6 +103,9 @@ function jobs(db: Database, store: HomeRedis): Job[] {
 		// Apart from the shelves, so a progress list that will not answer
 		// leaves the shelves current
 		goodreadsProgressJob({ db, userId: env("GOODREADS_USER_ID") }),
+		// The job fails, and in time alerts, while the name is not set: a tick
+		// must not stop for it
+		friendsJob({ db, username: process.env.LETTERBOXD_USERNAME }),
 		// After Goodreads, so a book read today is in the set this tick
 		consumedJob({
 			db,
@@ -122,6 +126,7 @@ async function publish(
 	now: Date,
 ): Promise<void> {
 	await publishBooks(db, store);
+	await publishFriends(db, store, now);
 	await publishConsumed(db, store, now);
 }
 

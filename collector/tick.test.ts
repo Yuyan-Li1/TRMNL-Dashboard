@@ -136,6 +136,7 @@ describe("runTick", () => {
 			jobs: {
 				goodreads: { failuresInARow: 0 },
 				"goodreads-progress": { failuresInARow: 0 },
+				friends: { failuresInARow: 0 },
 				consumed: { failuresInARow: 0 },
 				"code-update": { failuresInARow: 0 },
 				snapshot: { failuresInARow: 0 },
@@ -209,6 +210,26 @@ describe("runTick", () => {
 		expect(world.sent[1]).toBe(
 			"[home] Goodreads read recovered after 12 hours",
 		);
+	});
+
+	it("alerts on the second failed read of the Friends' diaries", async () => {
+		const world = home();
+		const failing = [
+			job({
+				name: "friends",
+				run: async () => {
+					throw new Error("Letterboxd answered 403");
+				},
+			}),
+		];
+		await world.tick(T0, { jobs: failing });
+		expect(world.sent).toEqual([]);
+		const later = after(6 * HOUR);
+		world.refreshedAt(later);
+		await world.tick(later, { jobs: failing });
+		expect(world.sent).toEqual([
+			"[home] Letterboxd friends failing since 18 Nov 12:00.",
+		]);
 	});
 
 	it("alerts on the first failed code update", async () => {

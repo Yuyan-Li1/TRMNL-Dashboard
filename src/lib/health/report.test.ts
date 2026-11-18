@@ -138,6 +138,7 @@ describe("healthReport", () => {
 				failuresInARow: 0,
 			},
 			"goodreads-progress": { failuresInARow: 0 },
+			friends: { failuresInARow: 0 },
 			consumed: { failuresInARow: 0 },
 			"code-update": { failuresInARow: 0 },
 			snapshot: { failuresInARow: 0 },
@@ -170,6 +171,15 @@ describe("healthReport", () => {
 				{
 					id: "goodreads-progress",
 					name: "Goodreads progress",
+					state: "Not run yet",
+					trouble: false,
+					lastAttempt: "never",
+					lastSuccess: "never",
+					failedRuns: 0,
+				},
+				{
+					id: "friends",
+					name: "Letterboxd friends",
 					state: "Not run yet",
 					trouble: false,
 					lastAttempt: "never",
