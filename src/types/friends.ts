@@ -9,8 +9,8 @@ export interface FriendEntry {
 	title: string;
 	/** The release year as Letterboxd has it */
 	year?: number;
-	/** The day the Friend watched it, `YYYY-MM-DD`; the diary records no time */
-	watchedOn: string;
+	/** When the Friend logged it, an ISO time */
+	loggedAt: string;
 	/** The Friend's rating out of five, in half-star steps */
 	stars?: number;
 	/** The Friend's review as plain text */
@@ -23,7 +23,7 @@ export interface FriendEntry {
 
 /** The value of `home:friends`. */
 export interface HomeFriends {
-	/** Most recently watched first */
+	/** Most recently logged first */
 	entries: FriendEntry[];
 	/** When the Collector last read Letterboxd */
 	readAt: string;
@@ -44,7 +44,7 @@ export interface FriendActivity extends FriendEntry {
 }
 
 export interface FriendsData {
-	/** Most recently watched first */
+	/** Most recently logged first */
 	entries: FriendActivity[];
 	errors: string[];
 	fetchedAt: string;

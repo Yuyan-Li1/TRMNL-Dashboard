@@ -1,7 +1,6 @@
 import { isRecentEntry } from "@/lib/friends/entries";
-import { daysSinceDay } from "@/lib/owner-day";
 import type { FriendActivity } from "@/types/friends";
-import { cutText, formatDaysAgo } from "./format";
+import { cutText, formatWhen } from "./format";
 import type { SpotlightCandidate } from "./types";
 
 /** A Friend's review is cut to this many characters. */
@@ -27,8 +26,8 @@ export function friendsContent(
 		return [
 			{
 				// The movie's own id, shared with the owner's diary and with
-				// another Friend's entry: the Spotlight is never the same Title
-				// twice in a row, whoever logged it
+				// another Friend's entry, so the Spotlight is not the same movie
+				// twice in a row whichever of them logged it
 				id: `movie:${entry.tmdbId}`,
 				medium: "movie",
 				mode: "Friend activity",
@@ -40,13 +39,11 @@ export function friendsContent(
 					entry.stars !== undefined
 						? { stars: entry.stars, whose: entry.friend }
 						: { whose: entry.friend },
-				facts: [`Logged ${formatDaysAgo(daysSinceDay(entry.watchedOn, now))}`],
+				facts: [`Logged ${formatWhen(entry.loggedAt, now)}`],
 				text: entry.review
 					? cutText(entry.review, REVIEW_LENGTH)
 					: entry.overview,
-				// Midnight UTC falls near the middle of the owner's day, as for
-				// the owner's own diary
-				activityAt: new Date(`${entry.watchedOn}T00:00:00Z`).toISOString(),
+				activityAt: entry.loggedAt,
 				posterUrl: entry.posterUrl,
 			},
 		];

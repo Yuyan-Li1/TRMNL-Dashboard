@@ -12,7 +12,7 @@ function entry(overrides: Partial<FriendActivity>): FriendActivity {
 		tmdbId: "949",
 		title: "Heat",
 		year: 1995,
-		watchedOn: "2026-11-16",
+		loggedAt: "2026-11-16T01:00:00.000Z",
 		stars: 4.5,
 		review: "Loud and long.",
 		releaseYear: 1995,
@@ -33,9 +33,9 @@ describe("friendsContent", () => {
 				title: "Heat",
 				byline: "1995, Michael Mann",
 				rating: { stars: 4.5, whose: "Ana Lima" },
-				facts: ["Logged 2 days ago"],
+				facts: ["Logged yesterday"],
 				text: "Loud and long.",
-				activityAt: "2026-11-16T00:00:00.000Z",
+				activityAt: "2026-11-16T01:00:00.000Z",
 				posterUrl: "https://image.tmdb.org/t/p/w780/heat.jpg",
 			},
 		]);
@@ -66,8 +66,8 @@ describe("friendsContent", () => {
 	it("offers an entry for 14 days, and only with artwork", () => {
 		const candidates = friendsContent(
 			[
-				entry({ id: "a", tmdbId: "1", watchedOn: "2026-11-04" }),
-				entry({ id: "b", tmdbId: "2", watchedOn: "2026-11-03" }),
+				entry({ id: "a", tmdbId: "1", loggedAt: "2026-11-04T01:00:00.000Z" }),
+				entry({ id: "b", tmdbId: "2", loggedAt: "2026-11-03T01:00:00.000Z" }),
 				entry({ id: "c", tmdbId: "3", posterUrl: undefined }),
 			],
 			NOW,

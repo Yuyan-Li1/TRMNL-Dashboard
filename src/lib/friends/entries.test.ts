@@ -10,16 +10,20 @@ const ENTRY: FriendEntry = {
 	friend: "Ana Lima",
 	tmdbId: "949",
 	title: "Heat",
-	watchedOn: "2026-11-16",
+	loggedAt: "2026-11-16T01:00:00.000Z",
 	stars: 4.5,
 	review: "He dies at the airport.",
 	spoilers: true,
 };
 
 describe("isRecentEntry", () => {
-	it("holds for 14 days from the day the Friend watched the movie, by the owner's calendar", () => {
-		expect(isRecentEntry({ watchedOn: "2026-11-04" }, NOW)).toBe(true);
-		expect(isRecentEntry({ watchedOn: "2026-11-03" }, NOW)).toBe(false);
+	it("holds for 14 days from the day the Friend logged the movie, by the owner's calendar", () => {
+		expect(isRecentEntry({ loggedAt: "2026-11-04T01:00:00.000Z" }, NOW)).toBe(
+			true,
+		);
+		expect(isRecentEntry({ loggedAt: "2026-11-03T12:59:00.000Z" }, NOW)).toBe(
+			false,
+		);
 	});
 });
 
@@ -30,7 +34,7 @@ describe("withSpoilerRule", () => {
 			friend: "Ana Lima",
 			tmdbId: "949",
 			title: "Heat",
-			watchedOn: "2026-11-16",
+			loggedAt: "2026-11-16T01:00:00.000Z",
 			stars: 4.5,
 			spoilers: true,
 		});

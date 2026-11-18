@@ -1,7 +1,7 @@
 import { FRIEND_ENTRY_DAYS, isRecentEntry } from "@/lib/friends/entries";
 import { HOME_KEYS } from "@/lib/home/status";
 import { parseDiaryFeed } from "@/lib/letterboxd/feed";
-import { addDays, ownerDay } from "@/lib/owner-day";
+import { DAY_MS } from "@/lib/time";
 import type { FriendEntry, HomeFriends } from "@/types/friends";
 import type { DiaryEntry } from "@/types/movies";
 import { type Database, getMeta, setMeta, transaction } from "../db";
@@ -39,21 +39,25 @@ async function fetchText(url: string): Promise<string> {
 }
 
 /** A diary entry that is Friend activity: a movie, rated or reviewed. */
-type KeptEntry = DiaryEntry & { tmdbId: string };
+interface KeptEntry extends DiaryEntry {
+	tmdbId: string;
+	loggedAt: string;
+}
 
 function isKept(entry: DiaryEntry, now: Date): entry is KeptEntry {
 	return (
 		entry.tmdbId !== undefined &&
+		entry.loggedAt !== undefined &&
 		(entry.stars !== undefined || entry.review !== undefined) &&
-		isRecentEntry(entry, now)
+		isRecentEntry({ loggedAt: entry.loggedAt }, now)
 	);
 }
 
 /**
  * Read the Friends, who are the people on the owner's public following
  * page, and each Friend's public diary feed, into the record. An entry is
- * kept when it is a movie the Friend rated or reviewed in the last 14 days,
- * whether or not the owner has logged that movie.
+ * kept when it is a movie the Friend rated or reviewed, logged in the last
+ * 14 days, whether or not the owner has logged that movie.
  *
  * The read fails, changing nothing, when the following page errors, is not
  * a following page, or had Friends and now has none. When a Friend's feed
@@ -113,18 +117,23 @@ export async function readFriends(
 		db.exec(
 			"DELETE FROM friend_entries WHERE username NOT IN (SELECT username FROM friends)",
 		);
-		db.prepare("DELETE FROM friend_entries WHERE watched_on < ?").run(
-			addDays(ownerDay(now), -FRIEND_ENTRY_DAYS),
+		// Housekeeping, a day wide of the window: what is published is
+		// judged by the owner's calendar, in homeFriends()
+		db.prepare("DELETE FROM friend_entries WHERE logged_at < ?").run(
+			new Date(now.getTime() - (FRIEND_ENTRY_DAYS + 1) * DAY_MS).toISOString(),
 		);
 		// A feed that was read replaces what was kept of it, so an entry the
 		// Friend edited or deleted follows
 		const addEntry = db.prepare(
 			`INSERT OR REPLACE INTO friend_entries (id, username, tmdb_id, title,
-			 year, watched_on, stars, review, spoilers, image_url, position)
+			 year, logged_at, stars, review, spoilers, image_url, position)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		);
+		const clearEntries = db.prepare(
+			"DELETE FROM friend_entries WHERE username = ?",
+		);
 		for (const [friend, entries] of read) {
-			db.prepare("DELETE FROM friend_entries WHERE username = ?").run(friend);
+			clearEntries.run(friend);
 			for (const [position, entry] of entries.entries()) {
 				addEntry.run(
 					entry.id,
@@ -132,7 +141,7 @@ export async function readFriends(
 					entry.tmdbId,
 					entry.title,
 					entry.year ?? null,
-					entry.watchedOn,
+					entry.loggedAt,
 					entry.stars ?? null,
 					entry.review ?? null,
 					entry.spoilers ? 1 : 0,
@@ -155,7 +164,7 @@ interface EntryRow {
 	tmdb_id: string;
 	title: string;
 	year: number | null;
-	watched_on: string;
+	logged_at: string;
 	stars: number | null;
 	review: string | null;
 	spoilers: number;
@@ -168,7 +177,7 @@ function toFriendEntry(row: EntryRow): FriendEntry {
 		friend: row.name,
 		tmdbId: row.tmdb_id,
 		title: row.title,
-		watchedOn: row.watched_on,
+		loggedAt: row.logged_at,
 	};
 	if (row.year !== null) entry.year = row.year;
 	if (row.stars !== null) entry.stars = row.stars;
@@ -180,7 +189,7 @@ function toFriendEntry(row: EntryRow): FriendEntry {
 
 /**
  * What the Collector publishes of the Friends: their entries of the last 14
- * days, most recently watched first. Null until Letterboxd has been read
+ * days, most recently logged first. Null until Letterboxd has been read
  * once.
  */
 export function homeFriends(db: Database, now: Date): HomeFriends | null {
@@ -192,11 +201,15 @@ export function homeFriends(db: Database, now: Date): HomeFriends | null {
 		.prepare(
 			`SELECT friend_entries.*, friends.name FROM friend_entries
 			 JOIN friends USING (username)
-			 WHERE watched_on >= ?
-			 ORDER BY watched_on DESC, friends.position, friend_entries.position`,
+			 ORDER BY logged_at DESC, friends.position, friend_entries.position`,
 		)
-		.all(addDays(ownerDay(now), -FRIEND_ENTRY_DAYS)) as unknown as EntryRow[];
-	return { entries: rows.map(toFriendEntry), readAt };
+		.all() as unknown as EntryRow[];
+	return {
+		entries: rows
+			.map(toFriendEntry)
+			.filter((entry) => isRecentEntry(entry, now)),
+		readAt,
+	};
 }
 
 /** Rewrite `home:friends` from the record. */

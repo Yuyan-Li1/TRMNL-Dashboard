@@ -56,7 +56,7 @@ const SCHEMA = `
 		-- Where the Friend stood on the following page
 		position INTEGER NOT NULL
 	);
-	-- The Friends' rated or reviewed movies of the last 14 days
+	-- The Friends' rated or reviewed movies, logged in the last 14 days
 	CREATE TABLE IF NOT EXISTS friend_entries (
 		-- The feed's guid
 		id TEXT PRIMARY KEY,
@@ -64,7 +64,8 @@ const SCHEMA = `
 		tmdb_id TEXT NOT NULL,
 		title TEXT NOT NULL,
 		year INTEGER,
-		watched_on TEXT NOT NULL,
+		-- An ISO time in UTC
+		logged_at TEXT NOT NULL,
 		stars REAL,
 		review TEXT,
 		-- 1 when the review is marked as containing spoilers

@@ -7,7 +7,7 @@ import type { DiaryEntry } from "@/types/movies";
 import { prepareForScreen } from "./movies";
 
 /**
- * At most this many entries, the most recently watched, get Catalog data
+ * At most this many entries, the most recently logged, get Catalog data
  * and posters, so a first refresh stays inside the function timeout. The
  * rest are left out: without artwork they could not be the Spotlight.
  */

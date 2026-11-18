@@ -26,6 +26,7 @@ describe("parseDiaryFeed", () => {
 				title: "Past Lives",
 				year: 2023,
 				watchedOn: "2026-11-15",
+				loggedAt: "2026-11-15T19:07:09.000Z",
 				rewatch: false,
 				stars: 4.5,
 				tmdbId: "666277",
@@ -67,6 +68,12 @@ describe("parseDiaryFeed", () => {
 		expect(marked.spoilers).toBe(true);
 		expect(unmarked.spoilers).toBeUndefined();
 		expect(parseDiaryFeed(feed(REVIEW))[0].spoilers).toBeUndefined();
+	});
+
+	it("leaves out a logged time it cannot read", () => {
+		const undated = WATCH.replace(/<pubDate>[^<]*<\/pubDate>/, "");
+
+		expect(parseDiaryFeed(feed(undated))[0].loggedAt).toBeUndefined();
 	});
 
 	it("keeps diary entries only, most recently watched first", () => {
