@@ -4,7 +4,7 @@
 
 A TRMNL e-ink dashboard that shows one person's media activity: what they are playing, watching and reading, on one 800x480 four-grey screen. Built with Next.js and TypeScript, hosted on Vercel (Hobby plan).
 
-The dashboard is being rebuilt in stages. The staged spec is `docs/spec/media-dashboard/` (start with its `README.md`); it holds every product and source decision. Domain language is in `GLOSSARY.md`. Stages 1 (games), 2 (movies), 3 (shows), 4 (Alerts and the status strip), 5 (the Collector and books) and 6 (the consumed set and Catalog picks) are built. The Collector (`collector/`) runs on the owner's home server, not on Vercel.
+The dashboard is being rebuilt in stages. The staged spec is `docs/spec/media-dashboard/` (start with its `README.md`); it holds every product and source decision. Domain language is in `GLOSSARY.md`. Stages 1 (games), 2 (movies), 3 (shows), 4 (Alerts and the status strip), 5 (the Collector and books), 6 (the consumed set and Catalog picks) and 7 (Friend activity) are built. The Collector (`collector/`) runs on the owner's home server, not on Vercel.
 
 ## Tech Stack
 
@@ -168,6 +168,8 @@ src/
 │   │   ├── trakt.ts             # The owner's Trakt history and watched shows, the Source for shows
 │   │   ├── shows.ts             # Reads Trakt, applies the show rules, adds Catalog data and posters
 │   │   ├── books.ts             # Reads the books the Collector published, adds posters
+│   │   ├── friends.ts           # Reads the Friends' entries the Collector published, applies the
+│   │   │                        # spoiler rule, adds Catalog data and posters
 │   │   ├── refresh.ts           # Refresh orchestrator
 │   │   ├── histories.ts         # writeFullHistories(): each source's full history, for the Collector
 │   │   ├── picks.ts             # rebuildCatalogPicks() (daily), retirePoolPicks() (every refresh)
@@ -189,7 +191,7 @@ src/
 │   │   └── report.ts            # healthReport(): what the admin area shows (not public)
 │   ├── letterboxd/feed.ts       # parseDiaryFeed(): a diary feed, the owner's or a Friend's. Free of
 │   │                            # Redis, so the Collector can use it too
-│   ├── friends/entries.ts       # How long a Friend's entry is kept: shared by both sides
+│   ├── friends/entries.ts       # How long a Friend's entry is kept (shared by both sides); the spoiler rule
 │   ├── home/status.ts           # What the Collector publishes of itself: the `home:` keys, HomeStatus,
 │   │                            # the job names. Imports nothing, shared by both sides
 │   ├── screen/                  # What the screen shows
@@ -200,6 +202,7 @@ src/
 │   │   ├── shows.ts             # What shows contribute: In progress and Finished candidates and the Medium card
 │   │   ├── books.ts             # What books contribute: In progress and Finished candidates and the Medium card
 │   │   ├── picks.ts             # What the Pool contributes: its picks as Recommendation candidates
+│   │   ├── friends.ts           # What the Friends contribute: their entries as Friend activity candidates
 │   │   ├── format.ts            # "3 hours ago", "yesterday", "42 hours", cutText()
 │   │   └── load.ts              # loadScreen(): read Redis, pick the Spotlight, read posters
 │   ├── igdb/client.ts           # IGDB itself, free of Redis, so the Collector can ask it too
@@ -247,6 +250,7 @@ GitHub Actions (every 15 min)
       → TMDB adds the director, year, overview, rating and poster for recently watched movies, and the overview, rating and poster for recently watched shows
       → IGDB adds the description, rating and cover for recently played Titles
       → Books: whatever the Collector last published as `home:books`; no source is read
+      → Friends: whatever the Collector last published as `home:friends`, after the spoiler rule; TMDB adds the year, director, overview and poster
       → Posters are dithered and stored
     → Retires the picks that are due to leave the Pool
     → Stores the combined result in Redis (TTL'd + non-expiring fallback)
@@ -279,6 +283,7 @@ Dashboard page render (server-side)
     → Reads from Redis (TTL'd key, falls back to the :latest key)
     → Each Medium contributes its Spotlight candidates and its latest activity
     → The Pool contributes its picks as Recommendation candidates
+    → The Friends' entries of the last 14 days are Friend activity candidates
     → pickSpotlight() picks a Title; the pick is kept in Redis so it is not repeated, and a Recommendation's appearance is counted
     → Reads the stored poster and thumbnails
     → Renders the 800x480 screen: Spotlight poster, text column, rail of Medium cards
@@ -297,7 +302,7 @@ Each `cacheSet` writes two Redis keys: a TTL'd key for freshness and a non-expir
 - IGDB lookups (`igdb:game:<title id>`): 30 days for a match, 1 day for a miss
 - TMDB lookups (`tmdb:movie:<TMDB id>`, `tmdb:show:<TMDB id>`): 30 days for a match, 1 day for a miss
 - Twitch app token (`igdb:token`): until a day before it expires
-- Combined dashboard data: 15-minute TTL; while it holds movies or shows its `:latest` copy expires 150 days after they were read (see TMDB below)
+- Combined dashboard data: 15-minute TTL; while it holds movies, shows or Friends' entries its `:latest` copy expires 150 days after they were read (see TMDB below)
 - PSN refresh token: `psn:auth`, no TTL
 - Posters: `poster:v<recipe version>:<target>:<hash of source URL>`, no TTL, except posters made from TMDB artwork, which expire after 150 days (bump `RECIPE_VERSION` in `poster.ts` when the recipe's output changes)
 - The previous Spotlight pick: `spotlight:previous`, no TTL
@@ -342,6 +347,10 @@ The rules are in `src/lib/picks/pool.ts`; `src/lib/api/picks.ts` applies them to
 The layout, type, Modes and Spotlight rotation rules are in the spec overview. A Medium joins the screen by providing a `MediumContent` (see `src/lib/screen/games.ts`, `movies.ts` and `shows.ts`) and adding it to `loadScreen()`. A Medium whose stage has not shipped shows an empty Medium card.
 
 A Recommendation comes from the Pool, not from a Medium: `picksContent()` (`src/lib/screen/picks.ts`) turns each pick with a stored title into a candidate with its reason, the Catalog's rating and the description cut to about 140 characters. Its freshness is the day it entered the Pool. The admin preview does not count an appearance.
+
+Friend activity comes from the Friends' entries, not from a Medium: `friendsContent()` (`src/lib/screen/friends.ts`) turns each entry of the last 14 days that has artwork into a candidate with the Friend's stars and name, "Logged" and the day, and the review cut to 280 characters. It never reaches a Medium card and is never the pick when nothing is eligible. Its candidate has the movie's own id (`movie:<TMDB id>`), so the same movie is not the Spotlight twice in a row whoever logged it.
+
+**The spoiler rule** (`withSpoilerRule()`, applied by the refresh in `src/lib/api/friends.ts`): the text of a review marked as containing spoilers is dropped before the dashboard data is stored, unless the movie is in the published consumed set for movies or in the owner's diary as that refresh read it. The entry then shows the TMDB overview. With no consumed set published, only the diary counts.
 
 Type utilities are in `globals.css`: `type-12`, `type-16`, `type-21` (the TRMNL pixel fonts, only at their native sizes, unsmoothed) and `type-title` (Inter Bold, the Spotlight title only).
 

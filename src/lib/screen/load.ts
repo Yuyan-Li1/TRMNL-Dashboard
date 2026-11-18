@@ -3,6 +3,7 @@ import { CACHE_KEYS, cacheGetOrLatest, getRedis } from "@/lib/cache/redis";
 import type { PoolRecord, PoolTitles } from "@/lib/picks/pool";
 import { readPoster } from "@/lib/poster/poster";
 import { booksContent } from "./books";
+import { friendsContent } from "./friends";
 import { gamesContent } from "./games";
 import { moviesContent } from "./movies";
 import { picksContent, poolPickId } from "./picks";
@@ -51,9 +52,13 @@ export async function loadScreen({
 	// The Recommendation Mode takes its share once any pick exists
 	const recommendations = picksContent(pool?.picks ?? [], poolTitles ?? {});
 
+	// The Friend activity Mode takes its share once any entry is eligible
+	const friendActivity = friendsContent(data?.friends?.entries ?? [], now);
+
 	const picked = pickSpotlight({
 		eligible: [
 			...contents.flatMap((content) => content.eligible),
+			...friendActivity,
 			...recommendations,
 		],
 		fallback: contents.flatMap((content) => content.fallback),

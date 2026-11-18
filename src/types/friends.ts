@@ -28,3 +28,24 @@ export interface HomeFriends {
 	/** When the Collector last read Letterboxd */
 	readAt: string;
 }
+
+/**
+ * A Friend's entry as the screen can show it: after the spoiler rule, with
+ * what the Catalog and the poster pipeline added.
+ */
+export interface FriendActivity extends FriendEntry {
+	/** The Catalog's release year */
+	releaseYear?: number;
+	director?: string;
+	/** The Catalog description (TMDB overview) */
+	overview?: string;
+	/** Source URL of the artwork with a stored Spotlight poster */
+	posterUrl?: string;
+}
+
+export interface FriendsData {
+	/** Most recently watched first */
+	entries: FriendActivity[];
+	errors: string[];
+	fetchedAt: string;
+}
