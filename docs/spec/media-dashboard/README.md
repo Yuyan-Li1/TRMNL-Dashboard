@@ -37,7 +37,7 @@ Rules for every stage:
 
 - GitHub Actions calls `POST /api/refresh` every 15 minutes, as today.
 - From stage 5, the Collector's tick also calls the refresh itself when the last success is more than 30 minutes old. GitHub's schedule is often late and is disabled after 60 days of repo inactivity.
-- From stage 6, a daily run writes each source's full history and rebuilds the Catalog picks.
+- From stage 6, a daily run writes each source's full history and rebuilds the Catalog picks. GitHub Actions calls `POST /api/daily` once a day; the Collector's tick calls it itself when its last run with no error is more than 26 hours old, at most once every 3 hours.
 
 ## The screen
 

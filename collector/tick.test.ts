@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SendResult } from "@/lib/alerts/alerts";
+import { DAILY_STATUS_KEY, type DailyStatus } from "@/lib/health/daily";
 import { REFRESH_STATUS_KEY } from "@/lib/health/status";
 import { HOME_KEYS, type HomeStatus } from "@/lib/home/status";
 import { openDatabase } from "./db";
@@ -41,7 +42,10 @@ function fakeRedis() {
 	return { redis, keys, state };
 }
 
-/** A home server with a fresh Vercel refresh, no jobs, and Telegram working. */
+/**
+ * A home server with a fresh Vercel refresh, a daily run that has just run
+ * clean, no jobs, and Telegram working.
+ */
 function home() {
 	const { redis, keys, state } = fakeRedis();
 	const sent: string[] = [];
@@ -53,12 +57,17 @@ function home() {
 		sent,
 		refreshCalls: 0,
 		refreshWorks: true,
+		dailyCalls: [] as Date[],
+		dailyWorks: true,
 		telegram: { ok: true } as SendResult,
 		refreshedAt(at: Date): void {
 			keys.set(REFRESH_STATUS_KEY, {
 				lastSuccessAt: at.toISOString(),
 				sources: {},
 			});
+		},
+		dailyRan(status: DailyStatus): void {
+			keys.set(DAILY_STATUS_KEY, status);
 		},
 		tick(now: Date, options: Partial<TickOptions> = {}) {
 			return runTick({
@@ -72,6 +81,17 @@ function home() {
 					if (!world.refreshWorks) {
 						throw new Error("Refresh answered 500");
 					}
+				},
+				daily: async () => {
+					world.dailyCalls.push(now);
+					if (!world.dailyWorks) {
+						throw new Error("/api/daily answered 504");
+					}
+					world.dailyRan({
+						lastRunAt: now.toISOString(),
+						lastSuccessAt: now.toISOString(),
+						errors: [],
+					});
 				},
 				send: async (text) => {
 					if (world.telegram.ok) {
@@ -87,6 +107,11 @@ function home() {
 		},
 	};
 	world.refreshedAt(T0);
+	world.dailyRan({
+		lastRunAt: T0.toISOString(),
+		lastSuccessAt: T0.toISOString(),
+		errors: [],
+	});
 	return world;
 }
 
@@ -228,6 +253,54 @@ describe("runTick", () => {
 		world.refreshWorks = true;
 		await world.tick(after(90 * MINUTE));
 		expect(world.sent[1]).toBe("[home] Vercel refresh recovered after 1 hour");
+	});
+
+	it("leaves the daily run alone while its last clean run is under 26 hours old", async () => {
+		const world = home();
+		await world.tick(after(25 * HOUR));
+		expect(world.dailyCalls).toEqual([]);
+	});
+
+	it("calls the daily run itself once its last clean run is over 26 hours old", async () => {
+		const world = home();
+		await world.tick(after(26 * HOUR + 5 * MINUTE));
+		await world.tick(after(26 * HOUR + 20 * MINUTE));
+		expect(world.dailyCalls).toEqual([after(26 * HOUR + 5 * MINUTE)]);
+		expect(world.sent).toEqual([]);
+	});
+
+	it("calls a daily run that has never run", async () => {
+		const world = home();
+		world.keys.delete(DAILY_STATUS_KEY);
+		await world.tick(T0);
+		expect(world.dailyCalls).toEqual([T0]);
+	});
+
+	it("waits three hours before trying again a daily run that left no trace", async () => {
+		const world = home();
+		world.dailyWorks = false;
+		await world.tick(after(27 * HOUR));
+		await world.tick(after(27 * HOUR + 15 * MINUTE));
+		await world.tick(after(29 * HOUR + 45 * MINUTE));
+		expect(world.dailyCalls).toEqual([after(27 * HOUR)]);
+		await world.tick(after(30 * HOUR));
+		expect(world.dailyCalls).toEqual([after(27 * HOUR), after(30 * HOUR)]);
+		// Vercel alerts on a daily run that stays Stale, not the Collector
+		expect(world.sent).toEqual([]);
+	});
+
+	it("waits three hours after a daily run that someone else started and that had errors", async () => {
+		const world = home();
+		world.dailyRan({
+			lastRunAt: after(29 * HOUR).toISOString(),
+			lastSuccessAt: T0.toISOString(),
+			failingSince: after(29 * HOUR).toISOString(),
+			errors: ["History (psn): Error: PSN played games timed out after 10s"],
+		});
+		await world.tick(after(30 * HOUR));
+		expect(world.dailyCalls).toEqual([]);
+		await world.tick(after(32 * HOUR));
+		expect(world.dailyCalls).toEqual([after(32 * HOUR)]);
 	});
 
 	it("still alerts when Redis is unreachable, once, and runs its jobs", async () => {

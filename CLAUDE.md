@@ -122,7 +122,7 @@ type GamingPlatform = (typeof GAMING_PLATFORMS)[number];
 ```text
 collector/                       # The Collector: runs on the home server, started by launchd
 ├── cli.ts                       # `collector tick|publish|restore|seed|test-alert|run <job>`
-├── tick.ts                      # runTick(): heartbeat, Vercel refresh check, due jobs, Alerts
+├── tick.ts                      # runTick(): heartbeat, Vercel refresh and daily run checks, due jobs, Alerts
 ├── jobs.ts                      # Job, everyHours(), dailyAt(), the jobs table
 ├── checks.ts                    # homeChecks(): what the Collector alerts on
 ├── alert-store.ts               # Alert state in SQLite, copied to Redis under `alert:`
@@ -252,6 +252,7 @@ Collector tick (launchd on the home server, every 15 min)
   → runTick()
     → Writes the heartbeat and `home:status`
     → Calls POST /api/refresh itself when the last success is over 30 minutes old
+    → Calls POST /api/daily itself when the daily run's last run with no error is over 26 hours old, at most once every 3 hours
     → Runs the jobs that are due according to SQLite
       → Goodreads read (every 6 hours): both shelves and the progress list into SQLite
       → Consumed set (every tick): Vercel's full histories and the "also consumed" files into SQLite; games get their IGDB id
@@ -313,7 +314,7 @@ Every real read of a source or Catalog (not an answer from our own cache) goes t
 - `processChecks()` sends one message when a failure starts, a reminder every 24 hours and one line when it clears. A message Telegram does not take is retried on the next run.
 - When Redis cannot be reached the refresh sends one "Redis unreachable" message and fails.
 - Vercel alerts when the home server's heartbeat (`home:status`) is more than 1 hour old; before the Collector has ever ticked there is nothing to alert on.
-- Vercel alerts when the daily run's last run with no error is more than 50 hours old: "Daily run Stale" when it has stopped running, "Daily run failing" when its runs have errors. The refresh reads `daily:status` for this.
+- Vercel alerts when the daily run's last run with no error is more than 50 hours old: "Daily run Stale" when it has stopped running, "Daily run failing" when its runs have errors. The refresh reads `daily:status` for this. The Collector's tick calls the daily run itself once that last run is more than 26 hours old, leaving 3 hours between tries (its own, remembered in SQLite, or anyone's that `daily:status` records); it sends no Alert of its own for it.
 - The Collector's Alerts (`collector/checks.ts`) follow the same rules through `processChecks()`: the Goodreads read after 2 failed reads in a row, the consumed set's merge after 4 failed ticks in a row, each line of an "also consumed" file that no Catalog matches (once per line, naming it), a failed code update at once, the Vercel refresh Stale after 1 hour unless the tick's own call to the refresh works, Redis unreachable, and the Claude Code token 14 and 3 days before it expires (one year after its fingerprint was first seen or changed). Its Alert state lives in SQLite, so it still alerts when Redis is down.
 - The status strip and the source health page also show the home server's heartbeat, the Collector's jobs and the Claude Code token's expiry.
 - The admin area looks like the device: the panel's four greys on white, with `--color-signal` kept for trouble. Text is Geist Pixel (the `geist` package), drawn for ordinary screens; the wordmark and headings stay in the TRMNL face (`.admin` and `type-42` in `globals.css`). Its overview (`/admin`) leads with `healthReport()`'s headline and shows the screen.
@@ -373,6 +374,8 @@ Vitest, with test files beside the code (`*.test.ts`), in `src/` and `collector/
 | ------------- | ------------ | ------------------------------------ |
 | `refresh.yml` | Every 15 min | Main data refresh via `/api/refresh` |
 | `daily.yml`   | Once a day   | The daily run via `/api/daily`       |
+
+GitHub starts both schedules late, sometimes by many hours, so the Collector's tick calls either run itself when it is overdue.
 
 ### CI
 

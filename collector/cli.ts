@@ -23,8 +23,9 @@ import { homeStatus, runTick, type TickOptions } from "./tick";
  */
 const USAGE = `Usage: collector <command>
 
-  tick          Write the heartbeat, check the Vercel refresh, run the jobs
-                that are due and send Alerts. Started by launchd.
+  tick          Write the heartbeat, check the Vercel refresh and the daily
+                run, run the jobs that are due and send Alerts. Started by
+                launchd.
   publish       Rewrite every home: key from SQLite.
   restore       Rebuild SQLite and the also-consumed files from the snapshot
                 in Redis or on disk.
@@ -43,7 +44,8 @@ const COMMANDS: readonly string[] = [
 	"run",
 ] as const;
 
-const REFRESH_TIMEOUT_MS = 90_000;
+/** Longer than Vercel lets either run. */
+const VERCEL_TIMEOUT_MS = 90_000;
 
 /** Where the Collector keeps its `.env`, its record, snapshots and logs. */
 const HOME_DIR =
@@ -76,16 +78,16 @@ function send(text: string): Promise<SendResult> {
 	});
 }
 
-/** Ask Vercel to refresh, as GitHub Actions does. */
-async function refresh(): Promise<void> {
+/** Ask Vercel for one of its runs, as GitHub Actions does. */
+async function callVercel(run: "refresh" | "daily"): Promise<void> {
 	const origin = env("DASHBOARD_URL").replace(/\/$/, "");
-	const response = await fetch(`${origin}/api/refresh`, {
+	const response = await fetch(`${origin}/api/${run}`, {
 		method: "POST",
 		headers: { Authorization: `Bearer ${env("CRON_SECRET")}` },
-		signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+		signal: AbortSignal.timeout(VERCEL_TIMEOUT_MS),
 	});
 	if (!response.ok) {
-		throw new Error(`Refresh answered ${response.status}`);
+		throw new Error(`/api/${run} answered ${response.status}`);
 	}
 }
 
@@ -175,7 +177,8 @@ async function main(): Promise<void> {
 			db,
 			redis: store,
 			jobs: jobs(db, store),
-			refresh,
+			refresh: () => callVercel("refresh"),
+			daily: () => callVercel("daily"),
 			send,
 			publish: () => publish(db, store, options.now),
 			...options,
