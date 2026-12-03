@@ -1,5 +1,6 @@
 import { CACHE_KEYS, CACHE_TTL, cacheGet, cacheSet } from "@/lib/cache/redis";
 import { trackRead } from "@/lib/health/reads";
+import { FETCH_TIMEOUT_MS } from "@/lib/timeout";
 import type { PlatformPlay } from "@/types/gaming";
 
 const OPENXBL_BASE = "https://xbl.io/api/v2";
@@ -46,6 +47,7 @@ export async function getXboxPlays(): Promise<PlatformPlay[]> {
 				Accept: "application/json",
 				"Accept-Language": "en-US",
 			},
+			signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 		});
 		if (!response.ok) {
 			throw new Error(`OpenXBL API error: ${response.status}`);

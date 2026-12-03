@@ -1,6 +1,7 @@
 import SteamAPI from "steamapi";
 import { CACHE_KEYS, CACHE_TTL, cacheGet, cacheSet } from "@/lib/cache/redis";
 import { trackRead } from "@/lib/health/reads";
+import { withTimeout } from "@/lib/timeout";
 import type { PlatformPlay } from "@/types/gaming";
 import type { HistoryGame } from "@/types/history";
 
@@ -32,10 +33,13 @@ async function getOwnedGames(): ReturnType<SteamAPI["getUserOwnedGames"]> {
 	if (!steamId) {
 		throw new Error("STEAM_ID not configured");
 	}
-	return getSteamClient().getUserOwnedGames(steamId, {
-		includeAppInfo: true,
-		includeFreeGames: true,
-	});
+	return withTimeout(
+		getSteamClient().getUserOwnedGames(steamId, {
+			includeAppInfo: true,
+			includeFreeGames: true,
+		}),
+		"Steam library",
+	);
 }
 
 /**

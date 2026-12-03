@@ -1,5 +1,6 @@
 import { CACHE_KEYS, CACHE_TTL, cacheGet, cacheSet } from "@/lib/cache/redis";
 import { TokenRejectedError, trackRead } from "@/lib/health/reads";
+import { FETCH_TIMEOUT_MS } from "@/lib/timeout";
 import type { Platform, PlatformPlay } from "@/types/gaming";
 
 /**
@@ -46,6 +47,7 @@ async function getAccessToken(sessionToken: string): Promise<string> {
 			session_token: sessionToken,
 			grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer-session-token",
 		}),
+		signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 	});
 	// Nintendo answers a session token it no longer accepts with 400 or 401
 	if (response.status === 400 || response.status === 401) {
@@ -77,6 +79,7 @@ async function fetchPlayHistory(
 					"User-Agent": USER_AGENT,
 					"Gentry-Locale": locale,
 				},
+				signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 			},
 		);
 		if (response.ok) {
