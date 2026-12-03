@@ -13,7 +13,7 @@ Read [the overview](README.md) first. This stage builds the full record of what 
 
 ### 1. Full histories from Vercel
 
-A daily run, separate from the 15-minute refresh and triggered by its own GitHub Actions schedule, writes each source's full history to Vercel-owned Redis keys:
+A daily run, separate from the 15-minute refresh and triggered by its own GitHub Actions schedule (and by the Collector's tick when that schedule is more than 2 hours late or its run failed), writes each source's full history to Vercel-owned Redis keys:
 
 - **Steam**: the whole library with play time. Every game in it counts as owned.
 - **Xbox**: the whole `player/titleHistory` response (one unpaged call, about 106 titles, including PC Game Pass play and `Win32`-only entries).
