@@ -1,4 +1,5 @@
 import { matchKey } from "@/lib/games/titles";
+import { FETCH_TIMEOUT_MS } from "@/lib/timeout";
 
 /**
  * IGDB itself, apart from where its token and its answers are kept, so the
@@ -59,6 +60,7 @@ export async function requestIgdbToken(
 			client_secret: clientSecret,
 			grant_type: "client_credentials",
 		}),
+		signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 	});
 	if (!response.ok) {
 		throw new Error(`Twitch token request failed: ${response.status}`);
@@ -91,6 +93,7 @@ export async function igdbQuery<T>(
 			Accept: "application/json",
 		},
 		body,
+		signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 	});
 	if (response.status === 401) {
 		throw new IgdbTokenRejectedError("IGDB request failed: 401");

@@ -205,6 +205,7 @@ src/
 │   ├── shows/progress.ts        # The show rules: one entry per show, Finished, Caught up
 │   ├── books/shelf.ts           # The book rules: a book's activity day, eligibility, the latest book
 │   ├── html.ts                  # decodeEntities()
+│   ├── timeout.ts               # FETCH_TIMEOUT_MS, withTimeout(): no request to a source waits forever
 │   ├── owner-day.ts             # Calendar days in the owner's time zone
 │   ├── poster/                  # Dithers artwork to four-grey PNGs at refresh time
 │   │   ├── render.ts            # The recipe: resize, normalise, lift, dither

@@ -16,6 +16,7 @@ import {
 } from "@/lib/cache/redis";
 import { cleanGameName, matchKey } from "@/lib/games/titles";
 import { TokenRejectedError, trackRead } from "@/lib/health/reads";
+import { withTimeout } from "@/lib/timeout";
 import type { PlatformPlay } from "@/types/gaming";
 import type { HistoryGame } from "@/types/history";
 
@@ -55,8 +56,9 @@ async function getAuth(): Promise<AuthorizationPayload> {
 
 	if (stored?.refreshToken) {
 		try {
-			const authResponse = await exchangeRefreshTokenForAuthTokens(
-				stored.refreshToken,
+			const authResponse = await withTimeout(
+				exchangeRefreshTokenForAuthTokens(stored.refreshToken),
+				"PSN token refresh",
 			);
 			await redis.set(CACHE_KEYS.PSN_AUTH, {
 				...stored,
@@ -75,8 +77,14 @@ async function getAuth(): Promise<AuthorizationPayload> {
 
 	let authResponse: AuthTokensResponse;
 	try {
-		const accessCode = await exchangeNpssoForAccessCode(npsso);
-		authResponse = await exchangeAccessCodeForAuthTokens(accessCode);
+		const accessCode = await withTimeout(
+			exchangeNpssoForAccessCode(npsso),
+			"PSN sign-in",
+		);
+		authResponse = await withTimeout(
+			exchangeAccessCodeForAuthTokens(accessCode),
+			"PSN sign-in",
+		);
 	} catch (error) {
 		// psn-api's own words for an NPSSO that Sony no longer accepts
 		if (String(error).includes("Is your NPSSO code valid")) {
@@ -115,10 +123,13 @@ export async function getPlayStationPlays(): Promise<PlatformPlay[]> {
 
 	return trackRead("psn", async () => {
 		const auth = await getAuth();
-		const response = await getUserPlayedGames(auth, "me", {
-			limit: PLAYED_GAMES_LIMIT,
-			offset: 0,
-		});
+		const response = await withTimeout(
+			getUserPlayedGames(auth, "me", {
+				limit: PLAYED_GAMES_LIMIT,
+				offset: 0,
+			}),
+			"PSN played games",
+		);
 
 		const plays: PlatformPlay[] = (response.titles ?? [])
 			.filter(isGame)
@@ -222,20 +233,26 @@ export async function getPlayStationHistory(): Promise<HistoryGame[]> {
 	return trackRead("psn", async () => {
 		const auth = await getAuth();
 		const played = await allPages(HISTORY_PLAYED_PAGE, async (offset) => {
-			const response = await getUserPlayedGames(auth, "me", {
-				limit: HISTORY_PLAYED_PAGE,
-				offset,
-			});
+			const response = await withTimeout(
+				getUserPlayedGames(auth, "me", {
+					limit: HISTORY_PLAYED_PAGE,
+					offset,
+				}),
+				"PSN played games",
+			);
 			return {
 				items: response.titles ?? [],
 				total: response.totalItemCount ?? 0,
 			};
 		});
 		const trophies = await allPages(HISTORY_TROPHY_PAGE, async (offset) => {
-			const response = await getUserTitles(auth, "me", {
-				limit: HISTORY_TROPHY_PAGE,
-				offset,
-			});
+			const response = await withTimeout(
+				getUserTitles(auth, "me", {
+					limit: HISTORY_TROPHY_PAGE,
+					offset,
+				}),
+				"PSN trophy list",
+			);
 			return {
 				items: response.trophyTitles ?? [],
 				total: response.totalItemCount ?? 0,
