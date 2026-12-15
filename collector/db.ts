@@ -49,6 +49,30 @@ const SCHEMA = `
 		description TEXT,
 		average_rating REAL
 	);
+	-- The Friends: the people the owner follows on Letterboxd
+	CREATE TABLE IF NOT EXISTS friends (
+		username TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		-- Where the Friend stood on the following page
+		position INTEGER NOT NULL
+	);
+	-- The Friends' rated or reviewed movies of the last 14 days
+	CREATE TABLE IF NOT EXISTS friend_entries (
+		-- The feed's guid
+		id TEXT PRIMARY KEY,
+		username TEXT NOT NULL,
+		tmdb_id TEXT NOT NULL,
+		title TEXT NOT NULL,
+		year INTEGER,
+		watched_on TEXT NOT NULL,
+		stars REAL,
+		review TEXT,
+		-- 1 when the review is marked as containing spoilers
+		spoilers INTEGER NOT NULL DEFAULT 0,
+		image_url TEXT,
+		-- Where the entry stood among those kept of its feed
+		position INTEGER NOT NULL
+	);
 	-- Every title the owner has Consumed that a source or an export records.
 	-- Read books are not copied here: they are in books already
 	CREATE TABLE IF NOT EXISTS consumed (

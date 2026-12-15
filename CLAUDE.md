@@ -94,7 +94,7 @@ The issue tracker is local markdown under `.scratch/`. Do not search for it or q
 - **Nintendo**: unofficial; data updates once a day, fetch at most hourly
 - **IGDB**: 4 requests/second
 - **TMDB**: about 40 requests/second; attribution required
-- **Letterboxd**: public RSS feed, no key; fetch at most hourly
+- **Letterboxd**: public RSS feed, no key; fetch at most hourly. The following page and the Friends' feeds are read only by the Collector, every 6 hours, one request at a time
 - **Goodreads**: unofficial, no login, read only by the Collector from the home connection; every 6 hours, book lookups one at a time
 - **Trakt**: client id only, no OAuth; 500 requests per 5 minutes; user endpoints are cached by Trakt for up to an hour, fetch at most hourly
 
@@ -131,6 +131,8 @@ collector/                       # The Collector: runs on the home server, start
 ├── goodreads/                   # parse.ts (widget, progress list, tooltip), read.ts (the job,
 │                                # homeBooks()), search.ts (a book by title, for "also consumed"),
 │                                # markup.ts (Goodreads' markup rebuilt for tests)
+├── friends/                     # following.ts (the owner's following page), read.ts (the job,
+│                                # homeFriends()), markup.ts (Letterboxd's markup rebuilt for tests)
 ├── consumed/                    # The consumed set: seed.ts (`collector seed`, the exports),
 │                                # merge.ts (the job: full histories, "also consumed" files,
 │                                # IGDB ids), sets.ts (what is published), catalogs.ts (IGDB,
@@ -185,6 +187,9 @@ src/
 │   │   ├── alert.ts             # sendAlerts(), sendTestAlert(), the Redis Alert store
 │   │   ├── strip.ts             # What the status strip shows (public)
 │   │   └── report.ts            # healthReport(): what the admin area shows (not public)
+│   ├── letterboxd/feed.ts       # parseDiaryFeed(): a diary feed, the owner's or a Friend's. Free of
+│   │                            # Redis, so the Collector can use it too
+│   ├── friends/entries.ts       # How long a Friend's entry is kept: shared by both sides
 │   ├── home/status.ts           # What the Collector publishes of itself: the `home:` keys, HomeStatus,
 │   │                            # the job names. Imports nothing, shared by both sides
 │   ├── screen/                  # What the screen shows
@@ -256,9 +261,10 @@ Collector tick (launchd on the home server, every 15 min)
     → Runs the jobs that are due according to SQLite
       → Goodreads read (every 6 hours): both shelves into SQLite
       → Goodreads progress (every 6 hours): the progress list into SQLite
+      → Friends (every 6 hours): the owner's Letterboxd following page and each Friend's diary feed into SQLite
       → Consumed set (every tick): Vercel's full histories and the "also consumed" files into SQLite; games get their IGDB id
       → Snapshot (nightly), code update (daily at 03:30 Sydney, last in the tick)
-    → Publishes `home:status`, `home:books` and, once `collector seed` has run, one consumed set per Medium from SQLite
+    → Publishes `home:status`, `home:books`, `home:friends` and, once `collector seed` has run, one consumed set per Medium from SQLite
     → Sends its own Alerts, with the sender [home]
 
 GitHub Actions (once a day, 15:07 UTC)
@@ -300,7 +306,7 @@ Each `cacheSet` writes two Redis keys: a TTL'd key for freshness and a non-expir
 - The daily run's bookkeeping: `daily:status` (its last run, its last run with no error, and the last run's errors), no TTL
 - Alert state: `alert:<failure>` (such as `alert:vercel:psn`), one key per failure, deleted when it clears. `alert:` is the one prefix the Collector also writes under
 - The last Alert Vercel tried to send: `telegram:last-send`, no TTL
-- The Collector's keys, none with a TTL: `home:status` (heartbeat, commit, jobs, Claude Code token expiry; rewritten every tick), `home:books` (the currently-reading shelf and the latest 20 read), `home:consumed:<medium>` (the consumed set of each Medium: Catalog ids, and name keys for games and books) and `home:backup` (the newest snapshot of the Collector's SQLite, gzipped)
+- The Collector's keys, none with a TTL: `home:status` (heartbeat, commit, jobs, Claude Code token expiry; rewritten every tick), `home:books` (the currently-reading shelf and the latest 20 read), `home:friends` (the Friends' rated or reviewed movies of the last 14 days), `home:consumed:<medium>` (the consumed set of each Medium: Catalog ids, and name keys for games and books) and `home:backup` (the newest snapshot of the Collector's SQLite, gzipped)
 
 **TMDB's terms**: its data may not be kept longer than 6 months. A lookup is reused for 30 days and anything made from it (a poster, the dashboard data's `:latest` copy) expires 150 days after it is written (`CACHE_TTL.TMDB_LOOKUP`, `CACHE_TTL.TMDB_DERIVED`). The attribution notice and logo (`TmdbAttribution`) are on the status strip, below the 800x480 area the device captures. TMDB data is never given to an LLM.
 
@@ -316,7 +322,7 @@ Every real read of a source or Catalog (not an answer from our own cache) goes t
 - When Redis cannot be reached the refresh sends one "Redis unreachable" message and fails.
 - Vercel alerts when the home server's heartbeat (`home:status`) is more than 1 hour old; before the Collector has ever ticked there is nothing to alert on.
 - Vercel alerts when the daily run's last run with no error is more than 50 hours old: "Daily run Stale" when it has stopped running, "Daily run failing" when its runs have errors. The refresh reads `daily:status` for this. The Collector's tick calls the daily run itself once that last run is more than 26 hours old, leaving 3 hours between tries (its own, remembered in SQLite, or anyone's that `daily:status` records); it sends no Alert of its own for it.
-- The Collector's Alerts (`collector/checks.ts`) follow the same rules through `processChecks()`: the Goodreads read and the Goodreads progress read after 2 failed reads in a row each, the consumed set's merge after 4 failed ticks in a row, each line of an "also consumed" file that no Catalog matches (once per line, naming it), a failed code update at once, the Vercel refresh Stale after 1 hour unless the tick's own call to the refresh works, Redis unreachable, and the Claude Code token 14 and 3 days before it expires (one year after its fingerprint was first seen or changed). Its Alert state lives in SQLite, so it still alerts when Redis is down.
+- The Collector's Alerts (`collector/checks.ts`) follow the same rules through `processChecks()`: the Goodreads read, the Goodreads progress read and the read of the Friends' diaries after 2 failed reads in a row each, the consumed set's merge after 4 failed ticks in a row, each line of an "also consumed" file that no Catalog matches (once per line, naming it), a failed code update at once, the Vercel refresh Stale after 1 hour unless the tick's own call to the refresh works, Redis unreachable, and the Claude Code token 14 and 3 days before it expires (one year after its fingerprint was first seen or changed). Its Alert state lives in SQLite, so it still alerts when Redis is down.
 - The status strip and the source health page also show the home server's heartbeat, the Collector's jobs and the Claude Code token's expiry.
 - The admin area looks like the device: the panel's four greys on white, with `--color-signal` kept for trouble. Text is Geist Pixel (the `geist` package), drawn for ordinary screens; the wordmark and headings stay in the TRMNL face (`.admin` and `type-42` in `globals.css`). Its overview (`/admin`) leads with `healthReport()`'s headline and shows the screen.
 - The status strip is public: times and source names only. Error text and tokens are on the source health page (`/admin/sources`), which also has the test Alert button.
@@ -353,6 +359,7 @@ Vitest, with test files beside the code (`*.test.ts`), in `src/` and `collector/
 - **Key ownership**: every key the Collector writes starts with `home:`, and Vercel never writes under it. The one shared prefix is `alert:` (per-failure Alert state), written by both.
 - **SQLite is its record** (`~/trmnl-collector/collector.db`); Redis can be rebuilt from it with `collector publish`. Jobs write SQLite only; the tick publishes.
 - **Goodreads** gives no finish date: a book is Finished on the day its review id is first seen on the read shelf, and the first read records every book already there with no date. A read fails, changing nothing, when a request errors, a page is not what was asked for, or the read shelf had books and now has none. The progress list is a job of its own (`goodreads-progress`), because Goodreads can put a bot challenge (a 202 with nothing in it) in front of it while the shelves still answer: the shelves then stay current and each book keeps the progress it had. Goodreads does not say which time zone its progress times are in, so books use days, never hours.
+- **Friends** are the people on the owner's public Letterboxd following page (`letterboxd.com/<name>/following/`), which serves 25 without a browser; the owner follows fewer. Each Friend's diary feed is read with the parser the owner's feed uses. An entry is kept when it is a movie on TMDB that the Friend rated or reviewed in the last 14 days, counted from the watched date. The read fails, changing nothing, when the following page errors, is not a following page, or had Friends and now has none. When one Friend's feed fails the read fails too, but the other Friends' entries are still brought up to date. While `LETTERBOXD_USERNAME` is missing from the home server's `.env` the job fails and the tick carries on.
 - **The consumed set** is everything the owner has Consumed, per Medium, and the Collector is its single owner. `collector seed` loads the Letterboxd and Goodreads exports from `~/trmnl-collector/exports/` once; until it has run nothing is published. A Medium's set is also held back until the full history of each of its sources has been merged once (all four game sources for games, Trakt and the Letterboxd feed for shows, the Letterboxd feed for movies), so a partial set never reaches Vercel. Every tick the `consumed` job adds Vercel's full histories (`history:<source>`) and brings the record in line with the "also consumed" files. Nothing a source recorded ever leaves the record.
   - A game counts with 30 minutes or more of play, with any trophy or achievement, or when its source records no play time (Xbox, a PSN title only in the trophy list). Every game in the Steam library counts, played or not: it is owned.
   - A series logged in the Letterboxd diary is a show: the feed gives its TMDB id as `tmdb:tvId`.
@@ -438,7 +445,7 @@ TELEGRAM_CHAT_ID=             # The owner's private chat with the bot
 NEXT_PUBLIC_APP_URL=
 ```
 
-The Collector reads `~/trmnl-collector/.env` on the home server, not Vercel's variables: the Upstash and Telegram values above, `CRON_SECRET`, `DASHBOARD_URL` (the dashboard's origin, with `https://`), `GOODREADS_USER_ID` (the number in the owner's profile address), `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` (IGDB, for the consumed set's games), `TRAKT_CLIENT_ID` (Trakt search, for movie and show lines in the "also consumed" files) and `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, used from stage 8). No `ANTHROPIC_API_KEY` may be set there.
+The Collector reads `~/trmnl-collector/.env` on the home server, not Vercel's variables: the Upstash and Telegram values above, `CRON_SECRET`, `DASHBOARD_URL` (the dashboard's origin, with `https://`), `GOODREADS_USER_ID` (the number in the owner's profile address), `LETTERBOXD_USERNAME` (the owner's profile name, whose following page names the Friends), `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` (IGDB, for the consumed set's games), `TRAKT_CLIENT_ID` (Trakt search, for movie and show lines in the "also consumed" files) and `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, used from stage 8). No `ANTHROPIC_API_KEY` may be set there.
 
 Env var validation is centralized in `src/lib/env.ts` with grouped checks. `.env.local` is blocked to agents by a deny rule: the owner adds every secret by hand, locally and in Vercel.
 

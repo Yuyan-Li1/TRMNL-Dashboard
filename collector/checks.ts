@@ -12,15 +12,16 @@ import type { UnmatchedLine } from "./consumed/sets";
 export const SENDER = "home";
 
 /**
- * A job alerts after this many failed runs in a row. Goodreads' shelves and
- * its progress list are each read every 6 hours, so two failures are 12
- * hours; the consumed set is merged every
+ * A job alerts after this many failed runs in a row. Goodreads' shelves, its
+ * progress list and the Friends' diaries are each read every 6 hours, so two
+ * failures are 12 hours; the consumed set is merged every
  * tick, so four are 1 hour; a failed code update alerts at once. The
  * snapshot does not alert: it shows on the source health page.
  */
 const FAILED_RUNS_BEFORE_ALERT: Partial<Record<JobName, number>> = {
 	goodreads: 2,
 	"goodreads-progress": 2,
+	friends: 2,
 	consumed: 4,
 	"code-update": 1,
 };

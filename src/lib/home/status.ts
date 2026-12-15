@@ -8,6 +8,7 @@
 export const HOME_KEYS = {
 	STATUS: "home:status",
 	BOOKS: "home:books",
+	FRIENDS: "home:friends",
 	BACKUP: "home:backup",
 } as const;
 // The consumed sets, `home:consumed:<medium>`, are in `@/lib/consumed/set`
@@ -15,6 +16,7 @@ export const HOME_KEYS = {
 export const JOB_NAMES = [
 	"goodreads",
 	"goodreads-progress",
+	"friends",
 	"consumed",
 	"code-update",
 	"snapshot",
@@ -24,6 +26,7 @@ export type JobName = (typeof JOB_NAMES)[number];
 export const JOB_LABELS: Record<JobName, string> = {
 	goodreads: "Goodreads read",
 	"goodreads-progress": "Goodreads progress",
+	friends: "Letterboxd friends",
 	consumed: "Consumed set",
 	"code-update": "Code update",
 	snapshot: "Snapshot",
