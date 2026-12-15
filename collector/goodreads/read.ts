@@ -82,8 +82,8 @@ function upsertBook(
 }
 
 /**
- * Read the owner's shelves and progress from Goodreads, with no login, into
- * the record.
+ * Read the owner's shelves from Goodreads, with no login, into the record.
+ * Progress is read apart, by `readGoodreadsProgress()`.
  *
  * Goodreads gives no finish date, so a book is Finished on the day its
  * review id is first seen on the read shelf. On the very first read every
@@ -113,10 +113,6 @@ export async function readGoodreads(
 	const reading = parseWidget(
 		await get(widget("currently-reading", widgetId + 1)),
 		"currently-reading",
-	);
-	const progress = parseProgressList(
-		await get(`${GOODREADS}/user_status/list/${userId}`),
-		now,
 	);
 
 	const known = new Map(
@@ -175,32 +171,6 @@ export async function readGoodreads(
 				db.prepare("DELETE FROM books WHERE review_id = ?").run(reviewId);
 			}
 		}
-		// Newest first: the first update seen for a book is its latest. An
-		// update with the same numbers as the one kept is the same update:
-		// a time written "3 days ago" must not move it forward on each read
-		const latest = new Set<string>();
-		for (const update of progress) {
-			if (latest.has(update.bookId)) {
-				continue;
-			}
-			latest.add(update.bookId);
-			db.prepare(
-				`INSERT INTO book_progress (book_id, page, pages, percent, at)
-				 VALUES (?, ?, ?, ?, ?)
-				 ON CONFLICT (book_id) DO UPDATE SET page = excluded.page,
-				 pages = excluded.pages, percent = excluded.percent, at = excluded.at
-				 WHERE excluded.at > book_progress.at
-				 AND NOT (excluded.page IS book_progress.page
-				 AND excluded.pages IS book_progress.pages
-				 AND excluded.percent IS book_progress.percent)`,
-			).run(
-				update.bookId,
-				update.page ?? null,
-				update.pages ?? null,
-				update.percent ?? null,
-				update.at,
-			);
-		}
 		setMeta(db, SEEDED_KEY, "1");
 		setMeta(db, READ_AT_KEY, now.toISOString());
 		db.exec("COMMIT");
@@ -242,6 +212,61 @@ export async function readGoodreads(
 		} catch (error) {
 			console.warn(`Goodreads lookup of book ${bookId} failed:`, error);
 		}
+	}
+}
+
+/**
+ * Read the owner's progress updates from Goodreads, with no login, into the
+ * record.
+ *
+ * This is its own read because Goodreads can put a bot challenge in front
+ * of the progress list while the shelves still answer: the shelves then
+ * stay current and each book keeps the progress it had. The read fails,
+ * and changes nothing, when the request errors or the page is not the
+ * progress list.
+ */
+export async function readGoodreadsProgress(
+	options: GoodreadsOptions,
+	now: Date,
+): Promise<void> {
+	const { db, userId } = options;
+	const get = options.fetchText ?? fetchText;
+	const progress = parseProgressList(
+		await get(`${GOODREADS}/user_status/list/${userId}`),
+		now,
+	);
+	db.exec("BEGIN");
+	try {
+		// Newest first: the first update seen for a book is its latest. An
+		// update with the same numbers as the one kept is the same update:
+		// a time written "3 days ago" must not move it forward on each read
+		const latest = new Set<string>();
+		for (const update of progress) {
+			if (latest.has(update.bookId)) {
+				continue;
+			}
+			latest.add(update.bookId);
+			db.prepare(
+				`INSERT INTO book_progress (book_id, page, pages, percent, at)
+				 VALUES (?, ?, ?, ?, ?)
+				 ON CONFLICT (book_id) DO UPDATE SET page = excluded.page,
+				 pages = excluded.pages, percent = excluded.percent, at = excluded.at
+				 WHERE excluded.at > book_progress.at
+				 AND NOT (excluded.page IS book_progress.page
+				 AND excluded.pages IS book_progress.pages
+				 AND excluded.percent IS book_progress.percent)`,
+			).run(
+				update.bookId,
+				update.page ?? null,
+				update.pages ?? null,
+				update.percent ?? null,
+				update.at,
+			);
+		}
+		db.exec("COMMIT");
+	} catch (error) {
+		db.exec("ROLLBACK");
+		throw error;
 	}
 }
 
@@ -326,11 +351,20 @@ export async function publishBooks(
 	}
 }
 
-/** The Goodreads read, every 6 hours from the home connection. */
+/** The read of the shelves, every 6 hours from the home connection. */
 export function goodreadsJob(options: GoodreadsOptions): Job {
 	return {
 		name: "goodreads",
 		isDue: everyHours(6),
 		run: (now) => readGoodreads(options, now),
+	};
+}
+
+/** The read of the progress list, every 6 hours, after the shelves. */
+export function goodreadsProgressJob(options: GoodreadsOptions): Job {
+	return {
+		name: "goodreads-progress",
+		isDue: everyHours(6),
+		run: (now) => readGoodreadsProgress(options, now),
 	};
 }

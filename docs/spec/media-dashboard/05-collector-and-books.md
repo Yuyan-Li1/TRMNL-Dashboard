@@ -34,11 +34,12 @@ If step 4 fails, the stage still ships and stage 8 is reconsidered.
 - **SQLite is the Collector's record** (`~/trmnl-collector/collector.db`): in this stage, the day each Goodreads book was first seen as read, per-job schedule and failure counts, Alert repeat state, and the Claude Code token's fingerprint. Redis can be rebuilt from it at any time.
 - **`home:status`**, rewritten every tick: the heartbeat time, the running commit, the Claude Code token's expiry date, and for each job the last attempt, the last success and the failures in a row.
 
-| Job in this stage | When                  |
-| ----------------- | --------------------- |
-| Goodreads read    | Every 6 hours         |
-| Code update       | Daily at 03:30 Sydney |
-| Snapshot          | Nightly               |
+| Job in this stage  | When                  |
+| ------------------ | --------------------- |
+| Goodreads read     | Every 6 hours         |
+| Goodreads progress | Every 6 hours         |
+| Code update        | Daily at 03:30 Sydney |
+| Snapshot           | Nightly               |
 
 - **Code update**: pull `main` (fast-forward only) and reinstall dependencies if the lockfile changed. A failed pull raises an Alert and the old code keeps running.
 - **Snapshot**: a consistent copy of the database (and, from later stages, the taste models and "also consumed" files). Keep the last 14 on disk and store the newest, compressed, in `home:backup`.
@@ -57,6 +58,7 @@ If step 4 fails, the stage still ships and stage 8 is reconsidered.
 | Failure                     | Sent by   | Alerts after                       |
 | --------------------------- | --------- | ---------------------------------- |
 | Goodreads read              | Collector | 2 failed reads in a row (12 hours) |
+| Goodreads progress          | Collector | 2 failed reads in a row (12 hours) |
 | Vercel refresh Stale        | Collector | 1 hour                             |
 | Home server heartbeat Stale | Vercel    | 1 hour                             |
 | Claude Code token rejected  | Collector | Immediately                        |
@@ -71,7 +73,7 @@ No login. Every 6 hours, from the home connection:
 
 - **Read shelf**: `/review/custom_widget/<id>?shelf=read&sort=date_read&order=d&num_books=100`. Gives title, first author, cover, the owner's star rating and the review id.
 - **Currently-reading shelf**: the same widget with `shelf=currently-reading`.
-- **Progress**: `/user_status/list/<id>`, giving "page X of Y" or "N% done" with timestamps.
+- **Progress**: `/user_status/list/<id>`, giving "page X of Y" or "N% done" with timestamps. It is read by a job of its own, Goodreads progress. Since 15 December 2026 Goodreads has answered this page with a bot challenge (a 202 with nothing in it) while the shelves still answer; a failed progress read leaves the shelves current and each book with the progress it had, which stops being eligible for the Spotlight after 14 days as below.
 - **Cache trap**: the widget is cached server-side on the id and `widget_id`, and other parameters are ignored on a hit. Send a distinct `widget_id` for each query.
 - **Covers**: rewrite the size suffix to `._SY600_.` (about 397x600). It never upscales.
 - **Description and average rating**, for the Spotlight: from Goodreads' `/book/show` structured data or the `/tooltips` endpoint, fetched once per book and kept in SQLite. Book pages can return bot challenges under load, so fetch one at a time.
