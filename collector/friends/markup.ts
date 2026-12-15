@@ -13,7 +13,8 @@ export interface MarkupEntry {
 	/** The number at the end of the guid */
 	id: number;
 	title: string;
-	watchedOn: string;
+	/** When the entry was logged, as an ISO time */
+	loggedAt: string;
 	stars?: number;
 	/** The review's HTML */
 	review?: string;
@@ -53,6 +54,7 @@ export function followingPage(owner: string, people: MarkupPerson[]): string {
 
 function item(creator: string, entry: MarkupEntry): string {
 	const kind = entry.review ? "review" : "watch";
+	const watchedOn = entry.loggedAt.slice(0, 10);
 	const catalog =
 		entry.tmdbShowId !== undefined
 			? `<tmdb:tvId>${entry.tmdbShowId}</tmdb:tvId>`
@@ -65,8 +67,11 @@ function item(creator: string, entry: MarkupEntry): string {
 			: `<letterboxd:memberRating>${entry.stars.toFixed(1)}</letterboxd:memberRating>`;
 	const body = entry.review
 		? `${entry.spoilers ? "<p><em>This review may contain spoilers.</em></p> " : ""}${entry.review}`
-		: `<p>Watched on ${entry.watchedOn}.</p>`;
-	return `<item> <title>${escapeText(entry.title)}, 2024</title> <link>https://letterboxd.com/member/film/film-${entry.id}/</link> <guid isPermaLink="false">letterboxd-${kind}-${entry.id}</guid> <pubDate>Wed, 18 Nov 2026 11:30:43 +1300</pubDate> <letterboxd:watchedDate>${entry.watchedOn}</letterboxd:watchedDate> <letterboxd:rewatch>No</letterboxd:rewatch> <letterboxd:filmTitle>${escapeText(entry.title)}</letterboxd:filmTitle> <letterboxd:filmYear>2024</letterboxd:filmYear> ${rating} <letterboxd:memberLike>No</letterboxd:memberLike> ${catalog} <description><![CDATA[ <p><img src="https://a.ltrbxd.com/resized/film-poster/film-${entry.id}-0-600-0-900-crop.jpg?v=27bf7ba446"/></p> ${body} ]]></description> <dc:creator>${escapeText(creator)}</dc:creator> </item>`;
+		: `<p>Watched on ${watchedOn}.</p>`;
+	const pubDate = new Date(entry.loggedAt)
+		.toUTCString()
+		.replace("GMT", "+0000");
+	return `<item> <title>${escapeText(entry.title)}, 2024</title> <link>https://letterboxd.com/member/film/film-${entry.id}/</link> <guid isPermaLink="false">letterboxd-${kind}-${entry.id}</guid> <pubDate>${pubDate}</pubDate> <letterboxd:watchedDate>${watchedOn}</letterboxd:watchedDate> <letterboxd:rewatch>No</letterboxd:rewatch> <letterboxd:filmTitle>${escapeText(entry.title)}</letterboxd:filmTitle> <letterboxd:filmYear>2024</letterboxd:filmYear> ${rating} <letterboxd:memberLike>No</letterboxd:memberLike> ${catalog} <description><![CDATA[ <p><img src="https://a.ltrbxd.com/resized/film-poster/film-${entry.id}-0-600-0-900-crop.jpg?v=27bf7ba446"/></p> ${body} ]]></description> <dc:creator>${escapeText(creator)}</dc:creator> </item>`;
 }
 
 /** The answer of `/<member>/rss/`. */

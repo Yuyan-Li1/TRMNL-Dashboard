@@ -79,16 +79,18 @@ describe("readFriends", () => {
 			{
 				id: 1,
 				title: "Heat",
-				watchedOn: "2026-11-16",
+				loggedAt: "2026-11-16T01:00:00.000Z",
 				stars: 4.5,
 				review: "<p>Loud &amp; long.</p>",
 			},
 		];
-		world.diaries.bo = [{ id: 2, title: "Ran", watchedOn: "2026-11-17" }];
+		world.diaries.bo = [
+			{ id: 2, title: "Ran", loggedAt: "2026-11-17T01:00:00.000Z" },
+		];
 		world.diaries.bo.push({
 			id: 3,
 			title: "Tár",
-			watchedOn: "2026-11-15",
+			loggedAt: "2026-11-15T01:00:00.000Z",
 			stars: 3,
 		});
 		await world.poll(T0);
@@ -102,7 +104,7 @@ describe("readFriends", () => {
 					tmdbId: "1001",
 					title: "Heat",
 					year: 2024,
-					watchedOn: "2026-11-16",
+					loggedAt: "2026-11-16T01:00:00.000Z",
 					stars: 4.5,
 					review: "Loud & long.",
 					imageUrl:
@@ -114,7 +116,7 @@ describe("readFriends", () => {
 					tmdbId: "1003",
 					title: "Tár",
 					year: 2024,
-					watchedOn: "2026-11-15",
+					loggedAt: "2026-11-15T01:00:00.000Z",
 					stars: 3,
 					imageUrl:
 						"https://a.ltrbxd.com/resized/film-poster/film-3-0-600-0-900-crop.jpg?v=27bf7ba446",
@@ -130,7 +132,7 @@ describe("readFriends", () => {
 			{
 				id: 1,
 				title: "Heat",
-				watchedOn: "2026-11-16",
+				loggedAt: "2026-11-16T01:00:00.000Z",
 				review: "<p>He dies.</p>",
 				spoilers: true,
 			},
@@ -149,14 +151,14 @@ describe("readFriends", () => {
 			{
 				id: 1,
 				title: "Home video",
-				watchedOn: "2026-11-16",
+				loggedAt: "2026-11-16T01:00:00.000Z",
 				stars: 4,
 				tmdbId: null,
 			},
 			{
 				id: 2,
 				title: "Severance",
-				watchedOn: "2026-11-16",
+				loggedAt: "2026-11-16T01:00:00.000Z",
 				stars: 5,
 				tmdbShowId: "95396",
 			},
@@ -165,12 +167,17 @@ describe("readFriends", () => {
 		expect(world.entries()).toEqual([]);
 	});
 
-	it("keeps an entry for 14 days from the day it was watched", async () => {
+	it("keeps an entry for 14 days from the owner's day it was logged", async () => {
 		const world = letterboxd();
 		world.following = [ANA];
 		world.diaries.ana = [
-			{ id: 1, title: "Kept", watchedOn: "2026-11-04", stars: 4 },
-			{ id: 2, title: "Too old", watchedOn: "2026-11-03", stars: 4 },
+			{ id: 1, title: "Kept", loggedAt: "2026-11-04T01:00:00.000Z", stars: 4 },
+			{
+				id: 2,
+				title: "Too old",
+				loggedAt: "2026-11-03T01:00:00.000Z",
+				stars: 4,
+			},
 		];
 		await world.poll(T0);
 		expect(world.titles()).toEqual(["Kept"]);
@@ -182,12 +189,12 @@ describe("readFriends", () => {
 		const world = letterboxd();
 		world.following = [ANA];
 		world.diaries.ana = [
-			{ id: 1, title: "Heat", watchedOn: "2026-11-16", stars: 4 },
-			{ id: 2, title: "Ran", watchedOn: "2026-11-15", stars: 5 },
+			{ id: 1, title: "Heat", loggedAt: "2026-11-16T01:00:00.000Z", stars: 4 },
+			{ id: 2, title: "Ran", loggedAt: "2026-11-15T01:00:00.000Z", stars: 5 },
 		];
 		await world.poll(T0);
 		world.diaries.ana = [
-			{ id: 1, title: "Heat", watchedOn: "2026-11-16", stars: 2 },
+			{ id: 1, title: "Heat", loggedAt: "2026-11-16T01:00:00.000Z", stars: 2 },
 		];
 		await world.poll(new Date(T0.getTime() + SIX_HOURS));
 		expect(world.entries()).toMatchObject([{ title: "Heat", stars: 2 }]);
@@ -197,10 +204,10 @@ describe("readFriends", () => {
 		const world = letterboxd();
 		world.following = [ANA, BO];
 		world.diaries.ana = [
-			{ id: 1, title: "Heat", watchedOn: "2026-11-16", stars: 4 },
+			{ id: 1, title: "Heat", loggedAt: "2026-11-16T01:00:00.000Z", stars: 4 },
 		];
 		world.diaries.bo = [
-			{ id: 2, title: "Ran", watchedOn: "2026-11-15", stars: 5 },
+			{ id: 2, title: "Ran", loggedAt: "2026-11-15T01:00:00.000Z", stars: 5 },
 		];
 		await world.poll(T0);
 		world.following = [BO];
@@ -213,7 +220,7 @@ describe("readFriends", () => {
 		const world = letterboxd();
 		world.following = [ANA];
 		world.diaries.ana = [
-			{ id: 1, title: "Heat", watchedOn: "2026-11-16", stars: 4 },
+			{ id: 1, title: "Heat", loggedAt: "2026-11-16T01:00:00.000Z", stars: 4 },
 		];
 		await world.poll(T0);
 
@@ -233,14 +240,14 @@ describe("readFriends", () => {
 		const world = letterboxd();
 		world.following = [ANA, BO];
 		world.diaries.ana = [
-			{ id: 1, title: "Heat", watchedOn: "2026-11-16", stars: 4 },
+			{ id: 1, title: "Heat", loggedAt: "2026-11-16T01:00:00.000Z", stars: 4 },
 		];
 		await world.poll(T0);
 
 		world.down = ["/ana/rss/"];
 		world.diaries.ana = [];
 		world.diaries.bo = [
-			{ id: 2, title: "Ran", watchedOn: "2026-11-15", stars: 5 },
+			{ id: 2, title: "Ran", loggedAt: "2026-11-15T01:00:00.000Z", stars: 5 },
 		];
 		await expect(world.poll(T0)).rejects.toThrow("ana");
 		expect(world.titles()).toEqual(["Heat", "Ran"]);

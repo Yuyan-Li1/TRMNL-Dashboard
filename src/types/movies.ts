@@ -7,6 +7,8 @@ export interface DiaryEntry {
 	year?: number;
 	/** The day it was watched, `YYYY-MM-DD`; the diary records no time */
 	watchedOn: string;
+	/** When the entry was logged, where the feed says: an ISO time */
+	loggedAt?: string;
 	rewatch: boolean;
 	/** The diarist's rating out of five, in half-star steps */
 	stars?: number;

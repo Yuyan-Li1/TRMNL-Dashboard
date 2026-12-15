@@ -6,6 +6,12 @@ export type {
 	ShelfBook,
 } from "./books";
 export type {
+	FriendActivity,
+	FriendEntry,
+	FriendsData,
+	HomeFriends,
+} from "./friends";
+export type {
 	Game,
 	GameTitle,
 	GamingData,

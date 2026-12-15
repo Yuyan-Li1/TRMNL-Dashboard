@@ -33,7 +33,9 @@ export function Spotlight({
 
 				{spotlight.rating && (
 					<div className="flex items-center gap-2 type-16 font-bold">
-						<Stars value={spotlight.rating.stars} />
+						{spotlight.rating.stars !== undefined && (
+							<Stars value={spotlight.rating.stars} />
+						)}
 						<span>{spotlight.rating.whose}</span>
 					</div>
 				)}

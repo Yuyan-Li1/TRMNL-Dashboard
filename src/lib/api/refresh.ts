@@ -18,10 +18,12 @@ import {
 } from "@/lib/health/status";
 import { addDays, ownerDay } from "@/lib/owner-day";
 import type { BooksData } from "@/types/books";
+import type { FriendsData } from "@/types/friends";
 import type { GamingData } from "@/types/gaming";
 import type { MoviesData } from "@/types/movies";
 import type { ShowsData } from "@/types/shows";
 import { getBooksData } from "./books";
+import { getFriendsData } from "./friends";
 import { getGamingData } from "./gaming";
 import { getMoviesData } from "./movies";
 import { retirePoolPicks } from "./picks";
@@ -35,6 +37,8 @@ export interface DashboardData {
 	shows?: ShowsData | null;
 	/** Absent in data stored before books were read */
 	books?: BooksData | null;
+	/** Absent in data stored before the Friends' entries were read */
+	friends?: FriendsData | null;
 	errors: string[];
 	refreshedAt: string;
 }
@@ -149,16 +153,25 @@ async function readAndStore(): Promise<DashboardData> {
 		read("Books", getBooksData, (data) => data.books),
 	]);
 
+	// After the movies: the spoiler rule asks what the owner has logged
+	const readFriends = await read(
+		"Friends",
+		() => getFriendsData(readMovies?.movies ?? []),
+		(data) => data.friends,
+	);
+
 	// TMDB's text may not be kept for ever. The copy that otherwise never
-	// expires lives only as long as the movies and shows in it may still be
-	// kept, and those carried over from the last good data are dropped once
-	// too old.
+	// expires lives only as long as the movies, shows and Friends' entries in
+	// it may still be kept, and those carried over from the last good data
+	// are dropped once too old.
 	const secondsLeft = (data: { fetchedAt: string }): number =>
 		CACHE_TTL.TMDB_DERIVED -
 		Math.floor((Date.now() - new Date(data.fetchedAt).getTime()) / 1000);
 	const movies = readMovies && secondsLeft(readMovies) > 0 ? readMovies : null;
 	const shows = readShows && secondsLeft(readShows) > 0 ? readShows : null;
-	const withTmdbData = [movies, shows].filter((data) => data !== null);
+	const friends =
+		readFriends && secondsLeft(readFriends) > 0 ? readFriends : null;
+	const withTmdbData = [movies, shows, friends].filter((data) => data !== null);
 	const latestTtlSeconds =
 		withTmdbData.length > 0
 			? Math.min(...withTmdbData.map(secondsLeft))
@@ -169,6 +182,7 @@ async function readAndStore(): Promise<DashboardData> {
 		movies,
 		shows,
 		books,
+		friends,
 		errors,
 		refreshedAt: new Date().toISOString(),
 	};

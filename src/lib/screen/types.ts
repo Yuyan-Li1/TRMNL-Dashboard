@@ -19,15 +19,21 @@ export const MODES = [
 export type Mode = (typeof MODES)[number];
 
 export interface Rating {
-	/** Out of five, in half-star steps */
-	stars: number;
+	/**
+	 * Out of five, in half-star steps. Absent when a Friend reviewed a movie
+	 * without rating it: the name stands alone.
+	 */
+	stars?: number;
 	/** "You", the friend's name, or the Catalog's name */
 	whose: string;
 }
 
 /** A Title that can be the Spotlight, in the Mode it would appear in. */
 export interface SpotlightCandidate {
-	/** Unique across media, e.g. `game:hadesii` */
+	/**
+	 * The Title's id, unique across media, e.g. `game:hadesii`. A Friend's
+	 * entry has the id of its movie.
+	 */
 	id: string;
 	medium: Medium;
 	mode: Mode;

@@ -9,8 +9,8 @@ export interface FriendEntry {
 	title: string;
 	/** The release year as Letterboxd has it */
 	year?: number;
-	/** The day the Friend watched it, `YYYY-MM-DD`; the diary records no time */
-	watchedOn: string;
+	/** When the Friend logged it, an ISO time */
+	loggedAt: string;
 	/** The Friend's rating out of five, in half-star steps */
 	stars?: number;
 	/** The Friend's review as plain text */
@@ -23,8 +23,29 @@ export interface FriendEntry {
 
 /** The value of `home:friends`. */
 export interface HomeFriends {
-	/** Most recently watched first */
+	/** Most recently logged first */
 	entries: FriendEntry[];
 	/** When the Collector last read Letterboxd */
 	readAt: string;
+}
+
+/**
+ * A Friend's entry as the screen can show it: after the spoiler rule, with
+ * what the Catalog and the poster pipeline added.
+ */
+export interface FriendActivity extends FriendEntry {
+	/** The Catalog's release year */
+	releaseYear?: number;
+	director?: string;
+	/** The Catalog description (TMDB overview) */
+	overview?: string;
+	/** Source URL of the artwork with a stored Spotlight poster */
+	posterUrl?: string;
+}
+
+export interface FriendsData {
+	/** Most recently logged first */
+	entries: FriendActivity[];
+	errors: string[];
+	fetchedAt: string;
 }

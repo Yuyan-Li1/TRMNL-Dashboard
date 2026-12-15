@@ -13,17 +13,36 @@ const MAX_PREPARED = 20;
 /** With nothing eligible, this many of the latest are prepared. */
 const FALLBACK_PREPARED = 3;
 
+/** What a diary entry needs for the Catalog and the poster pipeline. */
+interface LoggedMovie {
+	title: string;
+	tmdbId?: string;
+	imageUrl?: string;
+}
+
+/** What the Catalog and the poster pipeline add to a diary entry. */
+type Prepared = Pick<
+	Movie,
+	| "releaseYear"
+	| "director"
+	| "overview"
+	| "publicRating"
+	| "posterUrl"
+	| "thumbnailUrl"
+>;
+
 /**
- * Add the Catalog's details to a diary entry and make its posters. Artwork
- * is looked for in the Catalog first, then in the feed. A failure here
- * leaves the movie without that detail; it never fails the refresh.
+ * Add the Catalog's details to a diary entry, the owner's or a Friend's,
+ * and make its posters. Artwork is looked for in the Catalog first, then in
+ * the feed. A failure here leaves the movie without that detail; it never
+ * fails the refresh.
  */
-async function prepareForScreen(
-	entry: DiaryEntry,
+export async function prepareForScreen<T extends LoggedMovie>(
+	entry: T,
 	withThumbnail: boolean,
 	errors: string[],
-): Promise<Movie> {
-	const movie: Movie = { ...entry };
+): Promise<T & Prepared> {
+	const movie: T & Prepared = { ...entry };
 
 	let catalogPosterUrl: string | undefined;
 	if (entry.tmdbId) {

@@ -55,6 +55,10 @@ function toDiaryEntry(item: string): DiaryEntry | null {
 		watchedOn,
 		rewatch: element(item, "letterboxd:rewatch") === "Yes",
 	};
+	const logged = new Date(element(item, "pubDate") ?? "");
+	if (!Number.isNaN(logged.getTime())) {
+		entry.loggedAt = logged.toISOString();
+	}
 	if (Number.isInteger(year) && year > 0) {
 		entry.year = year;
 	}
