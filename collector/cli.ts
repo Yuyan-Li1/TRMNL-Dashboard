@@ -11,7 +11,11 @@ import { consumedJob } from "./consumed/merge";
 import { seedConsumed } from "./consumed/seed";
 import { publishConsumed } from "./consumed/sets";
 import { type Database, openDatabase } from "./db";
-import { goodreadsJob, publishBooks } from "./goodreads/read";
+import {
+	goodreadsJob,
+	goodreadsProgressJob,
+	publishBooks,
+} from "./goodreads/read";
 import { type Job, runJob } from "./jobs";
 import { connectRedis, type HomeRedis } from "./redis";
 import { publishBackup, restore, snapshotJob } from "./snapshot";
@@ -95,6 +99,9 @@ async function callVercel(run: "refresh" | "daily"): Promise<void> {
 function jobs(db: Database, store: HomeRedis): Job[] {
 	return [
 		goodreadsJob({ db, userId: env("GOODREADS_USER_ID") }),
+		// Apart from the shelves, so a progress list that will not answer
+		// leaves the shelves current
+		goodreadsProgressJob({ db, userId: env("GOODREADS_USER_ID") }),
 		// After Goodreads, so a book read today is in the set this tick
 		consumedJob({
 			db,

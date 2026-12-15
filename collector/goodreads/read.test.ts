@@ -7,7 +7,12 @@ import {
 	tooltipJson,
 	widgetScript,
 } from "./markup";
-import { homeBooks, readGoodreads } from "./read";
+import {
+	type GoodreadsOptions,
+	homeBooks,
+	readGoodreads,
+	readGoodreadsProgress,
+} from "./read";
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = new Date("2026-11-18T01:00:00Z"); // the 18th in Sydney
@@ -37,45 +42,62 @@ function goodreads() {
 		down: [] as string[],
 		/** What the read shelf's widget answers instead, when set */
 		readAnswer: undefined as string | undefined,
+		/** What the progress list answers instead, when set */
+		progressAnswer: undefined as string | undefined,
 		requests: [] as string[],
+		/** Both reads, as a tick runs them: one failing does not stop the other. */
 		async poll(now: Date): Promise<void> {
-			await readGoodreads(
-				{
-					db: world.db,
-					userId: "4242",
-					pause: async () => {},
-					fetchText: async (address) => {
-						const url = new URL(address);
-						world.requests.push(`${url.pathname}${url.search}`);
-						if (world.down.some((path) => url.pathname.startsWith(path))) {
-							throw new Error(`Goodreads answered 503 for ${url.pathname}`);
+			const results = await Promise.allSettled([
+				world.pollShelves(now),
+				world.pollProgress(now),
+			]);
+			for (const result of results) {
+				if (result.status === "rejected") {
+					throw result.reason;
+				}
+			}
+		},
+		pollShelves(now: Date): Promise<void> {
+			return readGoodreads(world.options(), now);
+		},
+		pollProgress(now: Date): Promise<void> {
+			return readGoodreadsProgress(world.options(), now);
+		},
+		options() {
+			return {
+				db: world.db,
+				userId: "4242",
+				pause: async () => {},
+				fetchText: async (address) => {
+					const url = new URL(address);
+					world.requests.push(`${url.pathname}${url.search}`);
+					if (world.down.some((path) => url.pathname.startsWith(path))) {
+						throw new Error(`Goodreads answered 503 for ${url.pathname}`);
+					}
+					if (url.pathname === "/review/custom_widget/4242") {
+						const shelf = url.searchParams.get("shelf") as string;
+						if (shelf === "read") {
+							return world.readAnswer ?? widgetScript(shelf, world.read);
 						}
-						if (url.pathname === "/review/custom_widget/4242") {
-							const shelf = url.searchParams.get("shelf") as string;
-							if (shelf === "read") {
-								return world.readAnswer ?? widgetScript(shelf, world.read);
-							}
-							return widgetScript(shelf, world.reading);
-						}
-						if (url.pathname === "/user_status/list/4242") {
-							return progressPage(world.updates);
-						}
-						if (url.pathname === "/tooltips") {
-							const bookId = url.searchParams.get(
-								[...url.searchParams.keys()].find((key) =>
-									key.endsWith("[id]"),
-								) as string,
-							) as string;
-							return tooltipJson(bookId, {
-								averageRating: "4.09",
-								description: `About book ${bookId}.`,
-							});
-						}
-						throw new Error(`Unexpected request ${address}`);
-					},
+						return widgetScript(shelf, world.reading);
+					}
+					if (url.pathname === "/user_status/list/4242") {
+						return world.progressAnswer ?? progressPage(world.updates);
+					}
+					if (url.pathname === "/tooltips") {
+						const bookId = url.searchParams.get(
+							[...url.searchParams.keys()].find((key) =>
+								key.endsWith("[id]"),
+							) as string,
+						) as string;
+						return tooltipJson(bookId, {
+							averageRating: "4.09",
+							description: `About book ${bookId}.`,
+						});
+					}
+					throw new Error(`Unexpected request ${address}`);
 				},
-				now,
-			);
+			} satisfies GoodreadsOptions;
 		},
 		books() {
 			return homeBooks(world.db)?.books ?? [];
@@ -301,16 +323,15 @@ describe("readGoodreads", () => {
 		);
 	});
 
-	it.each([
-		["the read shelf", "/review/custom_widget"],
-		["the progress list", "/user_status"],
-	])("fails and keeps the last good data when %s errors", async (_, path) => {
+	it("fails and keeps the last good data when the read shelf errors", async () => {
 		const world = goodreads();
 		world.read = [book(1)];
 		await world.poll(T0);
 		world.read = [book(2), book(1)];
-		world.down = [path];
-		await expect(world.poll(day(1))).rejects.toThrow("Goodreads answered 503");
+		world.down = ["/review/custom_widget"];
+		await expect(world.pollShelves(day(1))).rejects.toThrow(
+			"Goodreads answered 503",
+		);
 		expect(world.books().map((entry) => entry.title)).toEqual(["Book 1"]);
 		expect(homeBooks(world.db)?.readAt).toBe(T0.toISOString());
 
@@ -318,6 +339,46 @@ describe("readGoodreads", () => {
 		world.down = [];
 		await world.poll(day(2));
 		expect(world.titled("Book 2")?.finishedOn).toBe("2026-11-20");
+	});
+
+	it("keeps the shelves current, and the progress it had, when the progress list errors", async () => {
+		const world = goodreads();
+		world.reading = [book(2)];
+		world.updates = [
+			{ bookId: "2", says: "is 40% done with", when: "Nov 16, 2026 09:00PM" },
+		];
+		await world.poll(T0);
+
+		world.read = [book(2)];
+		world.reading = [book(3)];
+		world.updates = [
+			{ bookId: "3", says: "is 10% done with", when: "Nov 18, 2026 09:00PM" },
+		];
+		world.down = ["/user_status"];
+		await world.pollShelves(day(1));
+		await expect(world.pollProgress(day(1))).rejects.toThrow(
+			"Goodreads answered 503",
+		);
+		expect(homeBooks(world.db)?.readAt).toBe(day(1).toISOString());
+		expect(world.titled("Book 2")).toMatchObject({
+			shelf: "read",
+			finishedOn: "2026-11-19",
+			progress: { percent: 40 },
+		});
+		expect(world.titled("Book 3")).toMatchObject({ shelf: "reading" });
+		expect(world.titled("Book 3")?.progress).toBeUndefined();
+
+		world.down = [];
+		await world.pollProgress(day(2));
+		expect(world.titled("Book 3")?.progress).toMatchObject({ percent: 10 });
+	});
+
+	it("fails when the page is not the progress list", async () => {
+		const world = goodreads();
+		world.progressAnswer = "";
+		await expect(world.pollProgress(T0)).rejects.toThrow(
+			"not the progress list",
+		);
 	});
 
 	it("fails when the read shelf had books and now parses to none", async () => {

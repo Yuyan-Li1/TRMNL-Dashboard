@@ -14,6 +14,7 @@ export const HOME_KEYS = {
 
 export const JOB_NAMES = [
 	"goodreads",
+	"goodreads-progress",
 	"consumed",
 	"code-update",
 	"snapshot",
@@ -22,6 +23,7 @@ export type JobName = (typeof JOB_NAMES)[number];
 
 export const JOB_LABELS: Record<JobName, string> = {
 	goodreads: "Goodreads read",
+	"goodreads-progress": "Goodreads progress",
 	consumed: "Consumed set",
 	"code-update": "Code update",
 	snapshot: "Snapshot",
